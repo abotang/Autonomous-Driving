@@ -12,6 +12,12 @@ select{background:#243947;color:#fff}input{flex:1;min-width:50px;accent-color:#4
 dl{padding:15px 0;border-bottom:1px solid #29404d;justify-content:space-between;margin:0}dt,p,small{color:#a1b6c8}
 dd{font-size:19px;font-variant-numeric:tabular-nums}strong{font-size:46px;color:#48dfb7}
 p{font-size:13px;line-height:1.9}#tag{display:inline-block;margin-top:20px;font-weight:700;color:#f6bd74}
+#pipeline{margin:10px 0 0;border:1px solid #2a4559;background:#0a1926;border-radius:10px;padding:10px 12px}
+#pipeline div{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px}
+#pipeline b{color:#9ccfff;font-weight:600;font-variant-numeric:tabular-nums}
+#pipeline small{display:block;margin-top:5px;font-size:12px}
+#planKey:before{content:"";display:inline-block;width:22px;border-top:2px dashed #86c5ff;vertical-align:middle;margin-right:7px}
+#pipeline small[hidden]{display:none}dd{margin:0}aside.with-pipeline dl{padding:11px 0}
 @media(max-width:720px){main{grid-template-columns:1fr}canvas{height:58vh}aside{padding:16px}}
 </style>
 <main><article><canvas></canvas><footer><button id="pause">暂停</button><input aria-label="进度" type="range" min="0" step=".01" value="0" id="seek">
@@ -19,12 +25,23 @@ p{font-size:13px;line-height:1.9}#tag{display:inline-block;margin-top:20px;font-
 <aside><h2>ROADLAB　/　REPLAY</h2><h1 id="driver"></h1><p id="source"></p>
 <img id="eye" hidden alt="模型实际看到的前视输入" style="width:100%;border-radius:10px">
 <strong id="speed"></strong> km/h
+<section id="pipeline" hidden aria-label="决策与规划">
+ <div><span>驾驶意图</span><b id="intent"></b></div>
+ <small id="planKey" hidden>本步规划路径</small>
+ <small id="target"></small>
+</section>
 <dl><dt>路线进度</dt><dd id="progress"></dd></dl><dl><dt>相对中心线</dt><dd id="lat"></dd></dl>
 <dl><dt>转向指令</dt><dd id="steer"></dd></dl><dl><dt>油门 / 制动</dt><dd id="gas"></dd></dl>
 <dl><dt>控制步</dt><dd id="tick"></dd></dl><div id="tag"></div>
-<p>青色为主车，橙色为障碍车。线条记录主车已走过的轨迹。控件可回看每一步的策略输出。时间按照设定的仿真步长显示。</p></aside></main>
+<p>青色为主车，橙色为障碍车。青色实线记录主车已走过的轨迹。控件可回看每一步的策略输出。时间按照设定的仿真步长显示。</p></aside></main>
 <script>
 const d=/*TRACE*/null, el=id=>document.getElementById(id),cv=document.querySelector('canvas'),g=cv.getContext('2d'),f=d.frames,r=d.result;
+const pipeline=Array.isArray(d.pipeline)&&d.pipeline.length?d.pipeline:null;
+const intents={left:"向左绕行",right:"向右绕行",keep:"保持行驶",direct:"直接控制"};
+if(pipeline){
+ el("pipeline").hidden=false;
+ document.querySelector("aside").classList.add("with-pipeline");
+}
 el("driver").textContent=({rule:"规则控制",straight:"固定直行",random:"随机动作",ppo:"PPO 学员"})[r.policy];
 el("source").textContent=(r.backend==="fast"?"快训仿真":"AirSim 录制")+"　/　种子 "+r.seed+" · "+d.sensor.toUpperCase();
 let frameIndex=-1;
@@ -45,6 +62,8 @@ function loop(now){
  if(playing)t=Math.min(last,t+Math.min(100,now-prev)/1000/d.dt*+el("rate").value);prev=now;
  if(t>=last)playing=false;
  const i=Math.floor(t),s=f[i].map((v,j)=>j>=4?v:v+(f[Math.min(last,i+1)][j]-v)*(t-i));
+ const command=pipeline?.[i];
+ const path=command&&command.intent!=="direct"&&Array.isArray(command.path)?command.path:[];
  const [x,y,a,v,u,p]=s,w=cv.clientWidth,h=cv.clientHeight,ratio=Math.min(2,devicePixelRatio||1);
  if(d.images.length&&frameIndex!==i){frameIndex=i;el("eye").src=d.images[Math.min(i,d.images.length-1)];el("eye").hidden=false}
  if(cv.width!==Math.round(w*ratio)||cv.height!==Math.round(h*ratio)){cv.width=Math.round(w*ratio);cv.height=Math.round(h*ratio)}
@@ -64,11 +83,30 @@ function loop(now){
  for(let z=0;z<=d.length;z+=10)g.fillText(z+" m",mid-4.5*k,Y(z));
  for(let n=0;n<16;n++)for(let b=0;b<2;b++){g.fillStyle=(b+n)%2?"#f3f4ef":"#122436";g.fillRect(mid+(n-8)*k*.45,Y(d.length)+b*k*.45,k*.45,k*.45)}
  g.beginPath();for(let j=0;j<=i;j++)g.lineTo(X(f[j][1]),Y(f[j][0]));g.lineTo(X(y),Y(x));g.strokeStyle="#49e0ba";g.lineWidth=3;g.stroke();
+ if(path.length>1){
+  // Only project the planner's recorded world coordinates into the replay.
+  g.save();g.beginPath();g.lineCap="round";g.lineJoin="round";
+  for(const [px,py] of path)g.lineTo(X(py),Y(px));
+  g.setLineDash([7,6]);g.strokeStyle="#081b30b0";g.lineWidth=5;g.stroke();
+  g.strokeStyle="#86c5ff";g.lineWidth=2.5;g.stroke();g.restore();
+ }
  for(let [ox,oy] of d.cars)if(ox<d.length)car(X(oy),Y(ox),0,"#ffa963",k);
  car(X(y),base,a,"#4ee0c3",k);
  const txt=(id,str)=>el(id).textContent=str;
  txt("speed",(v*3.6).toFixed(1));txt("progress",Math.max(0,Math.min(100,x/d.length*100)).toFixed(1)+"%");
- txt("lat",(y-d.center).toFixed(2)+" m");txt("steer",(u*.52).toFixed(2));txt("gas",(p>=0?"油门 ":"制动 ")+Math.round(Math.abs(p)*100)+"%");
+ txt("lat",(y-d.center).toFixed(2)+" m");
+ if(pipeline){
+  txt("intent",command?(intents[command.intent]||"—"):i===last?"本回合结束":"—");
+  el("planKey").hidden=path.length<2;
+  const target=command?.intent==="direct"?"无规划路径":
+   Number.isFinite(command?.speed_mps)?"目标速度 "+(command.speed_mps*3.6).toFixed(1)+" km/h":"";
+  el("target").hidden=!target;txt("target",target);
+  txt("steer",Number.isFinite(command?.steering)?command.steering.toFixed(3):"—");
+  const percent=value=>Number.isFinite(value)?(value*100).toFixed(1)+"%":"—";
+  txt("gas",command?percent(command.throttle)+" / "+percent(command.brake):"—");
+ }else{
+  txt("steer",(u*.52).toFixed(2));txt("gas",(p>=0?"油门 ":"制动 ")+Math.round(Math.abs(p)*100)+"%");
+ }
  txt("tick",i+" / "+last);txt("clock",(t*d.dt).toFixed(1)+" s");el("seek").value=t;
  txt("pause",playing?"暂停":t>=last?"重播":"继续");txt("tag",t<last?"回放中":r.success?"到达终点":r.collision?"发生碰撞":r.offroad?"驶出边界":"超时");
  requestAnimationFrame(loop)

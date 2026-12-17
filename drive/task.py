@@ -1,12 +1,12 @@
 """Task definition shared by the bicycle model and AirSimNH. Distances in metres."""
-from dataclasses import dataclass
 from math import sin, cos, tan, exp, isfinite
 from random import Random
+from uuid import uuid4
 
-DT = 0.20
-LENGTH = 112.0
-CENTER = -1.0  # AirSimNH first east/west street, coordinates relative to Ego spawn
-LIMIT = 2.70   # maximum lateral centre offset
+from .control import clip, controls
+from .interfaces import CENTER, DT, LENGTH, LIMIT, OBS_SIZE, Command, Header, State
+from .perception import observe
+
 HORIZON = 150
 STAGES = ("basics", "traffic", "challenge")
 POLICIES = ("ppo", "straight", "random", "rule")
@@ -16,19 +16,6 @@ PRESETS = {"quick": (4096, 4096, 4096), "standard": (196608, 393216, 614400),
            "long": (589824, 1179648, 1843200)}
 FIELDS = ("step", "stage", "policy", "seed", "return", "steps", "success",
           "collision", "offroad", "timeout", "completion", "mean_speed_kmh", "cost", "backend")
-OBS_SIZE = 12
-
-
-def clip(x, lo=-1., hi=1.):
-    return max(lo, min(hi, x))
-
-
-@dataclass(frozen=True)
-class State:
-    x: float = 0.
-    y: float = 0.
-    yaw: float = 0.
-    v: float = 0.
 
 
 def layout(stage, seed):
@@ -39,25 +26,6 @@ def layout(stage, seed):
     second = -side if r.random() < .75 else side
     return [(r.uniform(35, 46) if n > 0 else 120., CENTER + side*r.uniform(1.15, 1.58)),
             (r.uniform(78, 88) if n > 1 else 127., CENTER + second*r.uniform(1.15, 1.58))]
-
-
-def observe(s, cars, previous):
-    values = [(s.y-CENTER)/LIMIT, sin(s.yaw), cos(s.yaw), s.v/20., *previous]
-    for x,y in cars:
-        dx = x-s.x
-        if x < LENGTH and -5. < dx < 55.:
-            values.extend((1., dx/55., (y-s.y)/6.))
-        else:
-            values.extend((0., 0., 0.))
-    return [clip(v) for v in values]
-
-
-def controls(action):
-    """Both outputs are continuous. The second one is a signed pedal."""
-    a, b = map(float, action)
-    if not isfinite(a) or not isfinite(b):
-        raise ValueError("Non-finite control")
-    return .52*clip(a), max(clip(b), 0.), max(-clip(b), 0.)
 
 
 def overlap(s, car):
@@ -101,19 +69,35 @@ class Bicycle:
 class Episode:
     def __init__(self, simulator, backend, stage, seed):
         self.sim, self.stage, self.seed, self.backend = simulator, stage, seed, backend
+        self.episode_id = uuid4().hex
         self.cars = layout(stage, seed)
         self.s = simulator.reset(self.cars, seed)
         self.prev = (0.,0.)
         self.n = self.total = self.speed_sum = 0
 
+    @property
+    def header(self):
+        # Logical time since reset, independent of RPC latency and GPU speed.
+        return Header(self.episode_id, self.n, self.n * round(DT * 1e9))
+
     def obs(self):
         return observe(self.s, self.cars, self.prev)
 
     def step(self, action):
+        """Legacy normalized-action interface for standalone simulation clients."""
+        from .decision import direct
+        a = direct(self.header, action)
+        outcome = self.apply(Command(a.header, a.action))
+        return self.obs(), *outcome
+
+    def apply(self, command: Command):
+        """The simulator accepts only the command for this episode and step."""
+        if not isinstance(command, Command):
+            raise TypeError("执行端只接受 Command")
+        if command.header != self.header:
+            raise ValueError("控制指令来自其他回合或时间步")
+        a = command.action
         old = self.s
-        a = tuple(clip(float(v)) for v in action)
-        if not all(isfinite(float(v)) for v in action):
-            raise ValueError("Invalid action")
         self.s, hit = self.sim.advance(a)
         s = self.s
         if not all(isfinite(v) for v in (s.x, s.y, s.yaw, s.v)):
@@ -142,15 +126,12 @@ class Episode:
                         mean_speed_kmh=round(3.6*self.speed_sum/self.n,3),
                         cost=int(hit or off), backend=self.backend)
             data["return"] = round(self.total,5)
-        return self.obs(), float(reward), done, truncated, data
+        return float(reward), done, truncated, data
 
 
 def rule(ep):
-    """A deliberately separate feedback baseline, never invoked by PPO."""
-    s = ep.s
-    target = CENTER
-    for x,y in ep.cars:
-        if x<LENGTH and -5.5 <= x-s.x < 25:
-            target += -1.52 if y>CENTER else 1.52
-            break
-    return (clip(.28*(target-s.y)-2.35*s.yaw), clip(.32*(8.5-s.v)))
+    """Compatibility entry point for the separate rule baseline."""
+    from .decision import rule_decision
+    from .pipeline import Pipeline
+    pipe = Pipeline("state", rule_decision)
+    return pipe.act(pipe.sense(ep)).command.action

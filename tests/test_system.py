@@ -123,6 +123,28 @@ class FakeRPC:
 
 
 class TestBridge(unittest.TestCase):
+    def test_pipeline_to_airsim_rpc(self):
+        from drive.pipeline import Pipeline
+        from drive.ros2_adapter import make_publisher, decode
+        from drive.interfaces import COMMAND_TOPIC
+        rpc = FakeRPC()
+        sim = AirSim(rpc)
+        self.addCleanup(sim.close)
+        ep = Episode(sim, "airsim", "challenge", 10000)
+        messages = {}
+        pipe = Pipeline("state", publish=make_publisher(messages.__setitem__))
+        pipe.act(pipe.sense(ep), action=(-.5, -.3))
+        received = decode(COMMAND_TOPIC, messages[COMMAND_TOPIC])
+        ep.apply(received)
+        control, name = [args for method, args in rpc.calls if method == "setCarControls"][-1]
+        self.assertEqual(name, "Ego")
+        self.assertEqual((control["steering"], control["throttle"], control["brake"]),
+                         (-.26, 0., .3))
+        previous = len(rpc.calls)
+        with self.assertRaises(ValueError):
+            ep.apply(received)
+        self.assertEqual(len(rpc.calls), previous)
+
     def test_local_coordinates_and_brakes(self):
         rpc=FakeRPC()
         for origin in rpc.origins.values():

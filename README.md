@@ -4,6 +4,23 @@
 
 工程提供训练、断点、3D 驾驶、配对评测、带时间轴的轨迹回放和离线报告。用户需要在目标机运行训练才能获得自己的模型和成绩。没有附带外部车手权重。仅限仿真研究，不接真实车辆。
 
+## 看懂一次驾驶决策
+
+感知、决策、规划、控制四个模块用 Python 实现，默认在同一进程内传递带时间戳的数据。可以先用 Python 3.11 或 3.12 在工程根目录运行下面的命令。这个例子只用标准库，不需要 AirSim、ROS 2、显卡或训练好的模型。
+
+```bash
+python -m drive.loopback
+```
+
+例子用轻量车辆模型和规则策略完成一次绕障，每个模块的消息都经过编码和解码。终端在决策变化时显示车的位置、绕行意图、目标横向位置和控制动作。想看图形回放，可在安装环境后在面板选择规则驾驶，打开“驾驶复盘”查看参考路径和实际控制值。
+
+| 驾驶方式 | 感知 | 决策 | 规划 | 控制 |
+|---|---|---|---|---|
+| 规则对照 | 自车与停车障碍的几何信息 | 保持、向左绕、向右绕 | 12 米局部参考路径及目标速度 | 跟踪路径末端横向位置和目标速度 |
+| PPO 训练与推理 | 12 维状态或前视图像及本车量 | 输出连续转向和踏板值 | 原样传递直接动作 | 限幅并转换为转向、油门、刹车 |
+
+详见 [模块设计、替换示例与 ROS 2 接入说明](docs/Python-ROS2.md)。已预留四个话题和消息转换接口。默认运行无需 ROS 2，尚未接入 Autoware。
+
 ## Ubuntu + Radeon RX 9070 GRE
 
 推荐使用 Ubuntu 24.04.4 Desktop x86-64、HWE 6.17、ROCm 7.2.1、Python 3.12 和 PyTorch 2.9.1。先按 [驱动与训练指南](docs/Ubuntu-ROCm.md) 在目标机准备图形驱动、ROCm、Git 和 python3.12-venv。版本依据见 [AMD Radeon 兼容表](https://rocm.docs.amd.com/projects/radeon-ryzen/en/docs-7.2.1/docs/compatibility/compatibilityrad/native_linux/native_linux_compatibility.html)。
@@ -89,9 +106,13 @@ python -m drive.compare runs/state01 runs/rgb01 runs/depth01
 
 | 路径 | 内容 |
 |---|---|
-| drive/task.py | 道路布局、状态、控制、碰撞、奖励、规则基线 |
+| drive/task.py | 道路布局、轻量物理、碰撞、奖励、回合状态与终止条件 |
 | drive/bridge.py、drive/launch.py | 本地 MessagePack-RPC 适配、物理步进、多车初始化、目标机资源准备 |
-| drive/sensors.py | 摄像头解码和输入隔离 |
+| drive/perception.py、drive/sensors.py | 场景观测、图像解码、PPO 输入与 Gym 空间 |
+| drive/decision.py | PPO 推理、外部训练动作、规则与其他对照策略 |
+| drive/planning.py、drive/control.py | 局部路径生成、参考跟踪和车辆执行量转换 |
+| drive/interfaces.py、drive/pipeline.py | 模块协议、消息类型、同步调用和可选发布接口 |
+| drive/ros2_adapter.py、drive/loopback.py | 自定义消息编解码和离线回环示例 |
 | drive/compute.py | HIP 识别、多 GPU 选择、卷积和梯度检查、模型参数设备验证 |
 | drive/learning.py | Gymnasium、Stable-Baselines3 PPO、三阶段课程与检查点 |
 | drive/evaluation.py、drive/report.py | 测试集对照、失败种子、独立 HTML 报告 |

@@ -13,7 +13,9 @@ from stable_baselines3.common.callbacks import BaseCallback
 from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv
 
 from .task import Episode, Bicycle, STAGES, PRESETS, DT
-from .sensors import observation, spaces_for, picture
+from .perception import policy_input, spaces_for
+from .pipeline import Pipeline
+from .sensors import picture
 from .compute import check_policy
 from .io_utils import save_json, read_json, csv_rows, append_rows, replace_rows
 
@@ -30,10 +32,12 @@ def simulator(backend):
 class DriveEnv(gym.Env):
     metadata = {"render_modes":[]}
 
-    def __init__(self, backend, stage, seed, sensor="state"):
+    def __init__(self, backend, stage, seed, sensor="state", *, publish=None):
         if sensor!="state" and backend!="airsim":
             raise ValueError("图像训练仅适用于 AirSim")
         self.sensor=sensor
+        self.pipeline = Pipeline(sensor, publish=publish)
+        self.frame = None
         self.backend = backend
         self.stage = stage
         self.sim = simulator(backend)
@@ -50,12 +54,18 @@ class DriveEnv(gym.Env):
         if options and "layout_seed" in options:
             layout_seed = int(options["layout_seed"])
         self.ep = Episode(self.sim, self.backend, self.stage, layout_seed)
-        return observation(self.ep,self.sensor), {"seed":layout_seed}
+        self.frame = self.pipeline.sense(self.ep)
+        return policy_input(self.frame), {"seed":layout_seed}
 
     def step(self, action):
-        obs, reward, terminal, limit, stats = self.ep.step(action)
+        if self.frame is None:
+            raise RuntimeError("需要先调用 reset()")
+        # Stable-Baselines3 already sampled this action. Do not predict a second time.
+        result = self.pipeline.act(self.frame, action=action)
+        reward, terminal, limit, stats = self.ep.apply(result.command)
+        self.frame = self.pipeline.sense(self.ep)
         info = {"stats":stats} if stats else {}
-        return observation(self.ep,self.sensor), reward, terminal, limit, info
+        return policy_input(self.frame), reward, terminal, limit, info
 
     def close(self):
         self.sim.close()

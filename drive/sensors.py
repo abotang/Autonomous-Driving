@@ -1,11 +1,12 @@
-"""Policy inputs. Image policies never receive world pose or obstacle coordinates."""
+"""Image codecs for the simulator and the replay viewer."""
 import base64
 from io import BytesIO
 
 import numpy as np
 from PIL import Image
 
-HEIGHT,WIDTH=64,96
+from .interfaces import HEIGHT, WIDTH, Header
+from .perception import capture, policy_input, spaces_for
 
 
 def decode_frame(frame,sensor):
@@ -36,19 +37,11 @@ def preview(frame):
     return "data:image/png;base64,"+base64.b64encode(stream.getvalue()).decode("ascii")
 
 
-def observation(ep,sensor):
-    if sensor=="state":
-        return np.asarray(ep.obs(),dtype=np.float32)
-    image=ep.sim.image(sensor)
-    ego=np.array([min(ep.s.v/20.,1.),*ep.prev],dtype=np.float32)
-    return {"image":image,"ego":ego}
-
-
-def spaces_for(sensor):
-    from gymnasium import spaces
-    from .task import OBS_SIZE
-    if sensor=="state":
-        return spaces.Box(-1.,1.,(OBS_SIZE,),dtype=np.float32)
-    channels=3 if sensor=="rgb" else 1
-    return spaces.Dict({"image":spaces.Box(0,255,(channels,HEIGHT,WIDTH),dtype=np.uint8),
-                        "ego":spaces.Box(-1.,1.,(3,),dtype=np.float32)})
+def observation(ep, sensor):
+    """Support the old observation(ep, sensor) helper, including camera-only callers."""
+    if not hasattr(ep, "header"):
+        if sensor == "state":
+            return np.asarray(ep.obs(), dtype=np.float32)
+        from types import SimpleNamespace
+        ep = SimpleNamespace(header=Header("legacy", 0, 0), sim=ep.sim, s=ep.s, prev=ep.prev)
+    return policy_input(capture(ep, sensor))

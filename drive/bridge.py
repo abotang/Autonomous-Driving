@@ -5,7 +5,8 @@ from pathlib import Path
 import socket
 import time
 
-from .task import State, controls, DT
+from .control import controls
+from .interfaces import DT, State
 
 SETTINGS = Path(__file__).resolve().parents[1]/"configs"/"settings.json"
 

@@ -1,41 +1,36 @@
 """Evaluate actual rollouts. The rule policy is always separate from PPO."""
 import hashlib
-import random
 import webbrowser
 from pathlib import Path
-from .task import Episode, POLICIES, DT, rule, LENGTH, CENTER, LIMIT
+from .task import Episode, POLICIES, DT, LENGTH, CENTER, LIMIT
+from .decision import Driver
+from .interfaces import Camera
+from .pipeline import Pipeline
 from .io_utils import read_json, save_json, replace_rows, save_text
 from .compute import check_policy
 
 
-def rollout(sim,backend,stage,seed,policy,model=None,trace=False,sensor="state"):
-    rng=random.Random(seed+120000)
-    ep=Episode(sim,backend,stage,seed)
-    frames,images=[],[]
+def rollout(sim,backend,stage,seed,policy,model=None,trace=False,sensor="state",*,publish=None):
+    ep = Episode(sim,backend,stage,seed)
+    mode = sensor if policy == "ppo" else "state"
+    pipe = Pipeline(mode, Driver(policy, seed, model), publish=publish)
+    frames, images, pipeline = [], [], []
     while True:
-        if policy=="ppo":
-            from .sensors import observation,preview
-            obs=observation(ep,sensor)
-            if trace and sensor!="state":
-                images.append(preview(obs["image"]))
-            a=model.predict(obs,deterministic=True)[0]
-        elif policy=="rule":
-            a=rule(ep)
-        elif policy=="random":
-            a=(rng.uniform(-1,1),rng.uniform(-1,1))
-        elif policy=="straight":
-            a=(0.,.55)
-        else:
-            raise ValueError(policy)
+        frame = pipe.sense(ep)
+        result = pipe.act(frame)
         if trace:
-            frames.append([ep.s.x,ep.s.y,ep.s.yaw,ep.s.v,float(a[0]),float(a[1])])
-        _,_,done,trunc,row=ep.step(a)
+            if isinstance(frame, Camera):
+                from .sensors import preview
+                images.append(preview(frame.image))
+            frames.append([ep.s.x, ep.s.y, ep.s.yaw, ep.s.v, *result.command.action])
+            pipeline.append(result.trace())
+        _, done, trunc, row = ep.apply(result.command)
         if done or trunc:
             if trace:
                 frames.append([ep.s.x,ep.s.y,ep.s.yaw,ep.s.v,0.,0.])
             row.update(policy=policy,step=model.num_timesteps if model is not None else 0)
             record=dict(dt=DT, length=LENGTH, center=CENTER,limit=LIMIT, cars=ep.cars,
-                        frames=frames,result=row,images=images,sensor=sensor if policy=="ppo" else "state")
+                        frames=frames,result=row,images=images,sensor=mode,pipeline=pipeline)
             return row,record
 
 
