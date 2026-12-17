@@ -1,0 +1,536 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RoadLab · 自动驾驶强化学习实验室</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--bg:#080f19;--panel:#101b2a;--well:#0a1421;--edge:#223246;--muted:#96a9be;--ink:#edf5fc;--cyan:#50e1c2;--blue:#72adff;--mono:Consolas,"SFMono-Regular",monospace}
+body{margin:0;background:radial-gradient(ellipse at 22% 5%,#11253660,transparent 56%),var(--bg);color:var(--ink);font:14px/1.55 "Segoe UI","Microsoft YaHei",system-ui,sans-serif}
+button,input,select,.button{font:inherit;border:1px solid #304157;border-radius:8px;color:inherit;background:var(--well);min-width:0;padding:0 12px;height:38px}
+button,.button{font-weight:600;display:inline-flex;justify-content:center;align-items:center;gap:7px;cursor:pointer;text-decoration:none;white-space:nowrap;background:#1b2c40;transition:background .15s,border-color .15s}
+button:hover:enabled,.button[href]:hover{background:#253e56;border-color:#658095}
+:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
+button:disabled,.button:not([href]),select:disabled{opacity:.44;cursor:not-allowed}
+.primary{color:#042b29;background:var(--cyan);border-color:var(--cyan)}
+.primary:hover:enabled{background:#8ef5de;border-color:#8ef5de}
+.stop{color:#ffb697;background:#38282a;border-color:#654038}
+input,select{width:100%}input[type=number],.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+[hidden]{display:none!important}
+.ico{width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.flex,header,.heading,.row,.brand,h2,.pill{display:flex;align-items:center;gap:10px}
+.heading,.row,header{justify-content:space-between}
+.wrap{width:min(1240px,94%);margin:auto}
+.bar{background:#0a1420d9;border-bottom:1px solid var(--edge)}
+header{min-height:74px;padding:12px 0;flex-wrap:wrap}
+.brand{gap:12px}.brand strong{font-size:22px;letter-spacing:-.6px}.brand span{border-left:1px solid #304359;padding-left:15px;color:#b5c7d8;letter-spacing:1px}
+.logo{width:34px;height:34px}.status{display:flex;align-items:center;gap:8px;font-size:13px;color:#aec0d2}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;box-shadow:0 0 10px currentColor}
+.status.connected .dot{color:var(--cyan)}.offline{color:#ffb08e}
+.toolbar{display:flex;align-items:center;gap:22px;margin:21px 0;flex-wrap:wrap}
+.toolbar form,.mode{display:flex;align-items:center;gap:9px}
+.toolbar form{flex:1}.toolbar label{color:#b1c4d7;white-space:nowrap}
+#name{max-width:210px}.choice{position:relative;flex-shrink:0}.choice select{position:absolute;inset:0;opacity:0;cursor:pointer;height:100%}.choice:focus-within{outline:2px solid var(--cyan);border-radius:8px}
+.mode select{min-width:194px}.choice .button{opacity:1}.choice:hover .button{border-color:#658095}
+#message{margin:-7px 0 16px;background:#12302f;color:#9ee9d8;padding:10px 14px;border:1px solid #28534f;border-radius:9px;overflow-wrap:anywhere}
+#message.warn{color:#ffccaa;background:#302628;border-color:#6b4235}
+main{display:grid;grid-template-columns:minmax(0,1.67fr) minmax(362px,1fr);grid-template-areas:"summary controls" "chart controls" "log controls";gap:16px;align-items:stretch;grid-template-rows:auto auto 1fr}
+.card{min-width:0;border-radius:15px;border:1px solid var(--edge);background:var(--panel);padding:21px 23px;box-shadow:0 7px 23px #030a121a}
+h2,h1,p{margin:0}h2{font-size:16px;font-weight:600;gap:9px}h2>.ico{color:var(--cyan);width:19px;height:19px}
+.small,small{color:var(--muted);font-size:12px}
+.summary{grid-area:summary;position:relative;overflow:hidden;background:linear-gradient(114deg,#102738,#102131 60%,#123039);isolation:isolate}
+.road{position:absolute;right:0;top:0;width:48%;height:calc(100% - 56px);z-index:-1;mask-image:linear-gradient(90deg,transparent,black 18%)}
+.overline{color:#a2bfd1;letter-spacing:1px;font-size:12px;gap:14px}
+.pill{display:inline-flex;gap:7px;background:#0c1a27;border:1px solid #355365;border-radius:20px;padding:3px 10px;font-size:12px;color:#cadde9;letter-spacing:0}
+.pill.on{color:var(--cyan);border-color:#276258;background:#0a2529}.pill.bad{color:#ffaf90}
+h1{font-size:23px;letter-spacing:-.5px;margin:9px 0 7px;font-weight:600;max-width:66%;overflow-wrap:anywhere}
+#saved{margin-left:9px;color:var(--cyan);letter-spacing:0;font-weight:400}
+.values{display:flex;gap:32px;flex-wrap:wrap}
+.val b{font:600 28px/1.25 var(--mono);letter-spacing:-1px}
+.val span{margin-left:7px;color:#acbfd0;font-size:13px}
+.stages{display:flex;margin:19px -23px -21px;gap:13px;background:#0c1927e8;padding:16px 22px;border-top:1px solid var(--edge)}
+.phase{display:flex;gap:8px;align-items:center;font-size:13px;color:#97abbe}
+.phase b{font:12px var(--mono);padding:4px 6px;border-radius:5px;background:#1b3042}
+.phase.active,.phase.done b{color:var(--cyan)}.phase.active b{background:#184441}
+.bridge{flex:1;height:1px;background:#304457;align-self:center}.done+.bridge{background:#2b756c}
+.chart{grid-area:chart}.legend{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:16px}
+.metric{height:auto;align-items:flex-start;flex-direction:column;gap:3px;background:var(--well);font-size:12px;padding:9px 13px;color:#9cb1c5;font-weight:400;border:1px solid transparent}
+.metric b{color:#dce8f4;font:600 21px var(--mono)}
+.metric[aria-pressed=true]{border-color:var(--tint);background:#122737;color:var(--tint)}.metric[aria-pressed=true] b{color:var(--tint)}
+.plot{position:relative;height:167px;margin-top:13px}
+#plot{display:block;height:100%;width:100%}
+#empty{position:absolute;inset:0;display:grid;place-items:center;font-size:13px;color:#96aabe;background:linear-gradient(0deg,transparent,#101b2ae8 50%,transparent)}
+#tip{position:absolute;pointer-events:none;font:12px/1.5 var(--mono);background:#05111bf5;border:1px solid #364e64;padding:6px 9px;border-radius:7px;white-space:nowrap}
+.log{grid-area:log;display:flex;flex-direction:column;min-height:207px}
+.log .heading{flex-wrap:wrap;margin-bottom:11px}#job{overflow-wrap:anywhere}
+.light{height:30px;font-size:12px;background:transparent;border-color:var(--edge);font-weight:500}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.7 var(--mono);border:1px solid var(--edge);background:#08121e;color:#adc7d9;margin:0;border-radius:9px;padding:12px 15px;height:146px;overflow:auto;flex:1 1 146px;max-height:230px;scrollbar-color:#3b536c transparent}
+.controls{grid-area:controls;display:grid;gap:16px;align-content:start;min-width:0}
+.fields{display:grid;grid-template-columns:1.42fr 1fr;gap:12px;margin:14px 0}
+.fields label{font-size:13px;color:#b9ccdc}.fields :is(input,select){font-size:14px;margin-top:6px;color:var(--ink)}
+.hint{font-size:13px;color:#9fb2c6;margin:11px 0;line-height:1.7}
+.inline{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:13px 0;font-size:13px;color:#b9ccdc}
+.inline input{width:125px}
+#sensor,#device{width:min(62%,236px)}
+#inputHint,#deviceHint,#lastCompute{font-size:12px;color:#acbfd0;line-height:1.6;overflow-wrap:anywhere}
+#lastCompute{margin-top:5px;color:var(--cyan)}
+.full{width:100%;height:41px}.actions{display:flex;gap:9px}.actions>*{flex:1}
+.info{color:#9dd8ff;background:#162d42;border-radius:5px;font:12px var(--mono);padding:4px 9px}
+footer{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:18px 0 25px;color:#8599ae;font-size:12px}
+@media(max-width:960px){main{grid-template-columns:minmax(0,1.36fr) minmax(320px,1fr);gap:12px}.card{padding:17px}.stages{margin:18px -17px -17px;gap:7px;padding:14px 15px}.values{gap:16px}.road{width:43%}.val b{font-size:24px}.metric{padding:7px}.metric b{font-size:17px}.fields{gap:8px}.fields select{padding:0 6px}.heading{flex-wrap:wrap}.phase{font-size:12px;gap:4px}.controls{gap:12px}.toolbar{gap:12px}.mode select{min-width:155px}}
+@media(max-width:780px){main{grid-template-columns:minmax(0,1fr);grid-template-areas:"summary" "controls" "chart" "log";grid-template-rows:auto}.toolbar{margin:15px 0}.toolbar form,.mode{width:100%}.toolbar form{flex-basis:100%}#name{max-width:none}.wrap{width:94%}.brand span{display:none}header{min-height:60px}.controls .card{padding:18px}.road{width:47%}.stages{justify-content:space-between}.val b{font-size:22px}.summary{padding-top:19px}.metric b{font-size:16px}.legend{gap:4px}.toolbar form,.mode{gap:6px}button,.button,input{padding:0 9px}}
+@media(max-width:470px){.overline{gap:7px}.road{width:48%;height:72%;right:-8%}.values{gap:6px;flex-direction:column}.brand{gap:9px}.brand strong{font-size:20px}.val b{font-size:21px}h1{font-size:20px}.phase b{padding:3px}.stages{gap:4px;padding:12px}.metric{padding:8px 4px}.metric b{font-size:15px}.choice .ico{display:none}.hint{font-size:12px}.toolbar label{font-size:13px}.actions{gap:5px}#saved{display:block;margin:0}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M6 4v16l13-8z"/></symbol>
+<symbol id="i-lab" viewBox="0 0 24 24"><path d="M8 3h8m-7 0v6L3 19q-1 2 2 2h14q3 0 2-2L15 9V3M6 14h12"/></symbol>
+<symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v18h18M6 15l5-6 4 3 6-8"/></symbol>
+<symbol id="i-car" viewBox="0 0 24 24"><path d="M3 11l2.6-6h12.8l2.6 6v7H3zm0 0h18M6 14h2m8 0h2M5 18v2m14-2v2"/></symbol>
+<symbol id="i-report" viewBox="0 0 24 24"><path d="M4 3h16v18H4zM8 16v-4m4 4V7m4 9v-6"/></symbol>
+<symbol id="i-log" viewBox="0 0 24 24"><path d="M3 6l6 6-6 6m9 0h9"/></symbol>
+<symbol id="i-folder" viewBox="0 0 24 24"><path d="M2 5h7l3 3h10v12H2zm0 6h20"/></symbol>
+<symbol id="i-test" viewBox="0 0 24 24"><path d="M2 12h5l3-7 4 14 3-7h5"/></symbol>
+<symbol id="i-arrow" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></symbol>
+</defs></svg>
+<div class="bar"><header class="wrap">
+ <div class="brand">
+  <svg class="logo" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#50e1c2"/><path fill="none" stroke="#0a282b" stroke-width="4.8" d="m8 31 9-22h10c7 0 3 11-3 11h-4l6 11"/><path d="m15 31 2-6" stroke="#0a282b" stroke-width="3"/></svg>
+  <strong>RoadLab</strong><span>自动驾驶强化学习实验室</span>
+ </div>
+ <div id="connection" class="status" role="status"><i class="dot"></i><span id="connectionText">正在连接本机服务</span></div>
+</header></div>
+<div class="wrap">
+ <div class="toolbar">
+  <form id="switchRun">
+   <label for="name">实验名称</label>
+   <input id="name" class="mono" value="first" required maxlength="48" pattern="[a-zA-Z0-9_\-]+" autocomplete="off" title="仅限 1 至 48 个英文字母、数字、下划线和短横线">
+   <button type="submit">载入</button>
+   <div class="choice"><span class="button" aria-hidden="true"><svg class="ico"><use href="#i-folder"/></svg>已有实验</span>
+    <select id="runs" aria-label="选择已有实验"><option value="">已有实验</option></select>
+   </div>
+  </form>
+  <div class="mode"><label for="backend">仿真模式</label><select id="backend"><option value="fast">轻量物理快训 · 2D</option><option value="airsim">AirSim 联机 · 3D</option></select></div>
+ </div>
+ <p id="simNote" class="hint" hidden>AirSim 仅支持单环境，每步约 0.2 秒。联调 12,288 步约合 41 分钟仿真时间，实际耗时还受渲染、图像传输和训练速度影响。首次使用可能需要下载并启动 AirSimNH。</p>
+ <div id="message" hidden role="status"></div>
+ <main>
+  <section class="card summary">
+   <svg class="road" viewBox="0 0 340 165" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs>
+     <linearGradient id="asphalt" x2="1" y2="1"><stop stop-color="#1c3545"/><stop offset="1" stop-color="#071824"/></linearGradient>
+     <linearGradient id="light" x2="1" y2="1"><stop stop-color="#b1fff0"/><stop offset=".55" stop-color="#46e2c4"/><stop offset="1" stop-color="#15a997"/></linearGradient>
+     <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse" patternTransform="skewX(-27)"><path d="M0 32V0h32" fill="none" stroke="#285052" stroke-width=".8"/></pattern>
+     <path id="bend" d="M31 205 Q86 102 157 87T329-39"/>
+    </defs>
+    <rect width="340" height="165" fill="url(#grid)"/>
+    <use href="#bend" stroke="#2c5c64" fill="none" stroke-width="166"/><use href="#bend" stroke="#122738" fill="none" stroke-width="163"/>
+    <use href="#bend" stroke="#599399" fill="none" stroke-width="144"/><use href="#bend" stroke="url(#asphalt)" fill="none" stroke-width="141"/>
+    <use href="#bend" stroke="#51e9c5" opacity=".16" fill="none" stroke-width="29"/>
+    <use href="#bend" stroke="#50e1c2" fill="none" stroke-width="1.6"/>
+    <path d="M10 195Q64 83 147 64T307-52M54 215Q102 122 163 110T349-23" fill="none" stroke="#8aabb8" stroke-width="2" stroke-dasharray="16 13"/>
+    <g transform="translate(167 84) rotate(-18)">
+     <circle r="45" fill="none" stroke="#50e1c2" stroke-opacity=".18"/><circle r="35" fill="none" stroke="#50e1c2" stroke-opacity=".5" stroke-dasharray="15 6"/>
+     <path d="M31-9 85-24V-3L31-4M31 9 85 24V3L31 4" fill="#c4ffff" opacity=".13"/>
+     <rect x="-32" y="-11" width="67" height="30" rx="9" fill="#000c16" opacity=".7"/>
+     <rect x="-30" y="-14" width="61" height="28" rx="8" fill="url(#light)"/>
+     <path d="M-21-8Q-9-17 14-10Q21-2 14 10Q-9 17-21 8Z" fill="#062735"/>
+     <path d="m-14-9 19 1V8l-19 1Z" fill="#3ecab5"/><path d="M7-7 13-10Q18 0 13 10L7 7Z" fill="#205864"/>
+     <path d="M26-11l3 6M26 11l3-6" stroke="white" stroke-width="3"/><path d="M-28-10v6m0 14V4" stroke="#ff866d" stroke-width="3"/>
+    </g>
+   </svg>
+   <div class="flex overline">实验进度 <span id="status" class="pill">等待连接</span></div>
+   <h1><span id="current" class="mono">first</span><small id="saved" hidden>已保存权重</small></h1>
+   <div class="values"><div class="val"><b id="steps">—</b><span>采样步</span></div><div class="val"><b id="episodes">—</b><span>训练回合</span></div></div>
+   <div class="stages">
+    <div class="phase"><b>01</b>基础驾驶</div><i class="bridge"></i>
+    <div class="phase"><b>02</b>单车避障</div><i class="bridge"></i>
+    <div class="phase"><b>03</b>综合挑战</div>
+   </div>
+  </section>
+  <section class="card chart">
+   <div class="heading"><h2><svg class="ico"><use href="#i-chart"/></svg>训练趋势</h2><span class="small">每阶段最近 50 回合均值 · 横轴为采样步</span></div>
+   <div class="legend" id="metrics"></div>
+   <div class="plot">
+    <svg id="plot" role="img" aria-label="尚无训练记录"></svg>
+    <div id="empty">完成首批训练后显示趋势</div>
+    <div id="tip" hidden></div>
+   </div>
+  </section>
+  <aside class="controls">
+   <section class="card">
+    <div class="heading"><h2><svg class="ico"><use href="#i-lab"/></svg>训练学员</h2><span id="deviceBadge" class="info">PPO</span></div>
+    <label class="inline">计算设备
+     <select id="device" aria-describedby="deviceHint lastCompute" disabled>
+      <option value="auto">自动 · GPU 优先</option>
+      <option value="rocm">AMD GPU · 仅 ROCm</option>
+      <option value="cpu">仅 CPU</option>
+     </select>
+    </label>
+    <p id="deviceHint"></p>
+    <p id="lastCompute" hidden></p>
+    <label class="inline">PPO 学员输入
+     <select id="sensor" aria-describedby="inputHint">
+      <option value="state">状态向量</option>
+      <option value="rgb" disabled>前视彩色相机 · RGB</option>
+      <option value="depth" disabled>前视深度相机</option>
+     </select>
+    </label>
+    <p id="inputHint" aria-live="polite">快训使用车辆与障碍物的状态向量。切换到 AirSim 可使用前视相机。</p>
+    <div class="fields">
+     <label>训练规模<select id="preset"><option value="quick">联调 · 12,288 步</option><option value="standard" selected>标准 · 约 120 万步</option><option value="long">长训 · 约 360 万步</option></select></label>
+     <label>并行环境<select id="workers"><option value="1">1 个</option><option value="2">2 个</option><option value="4">4 个</option></select></label>
+    </div>
+    <p class="hint" id="trainHint">使用新名称载入实验，从随机权重开始训练。三个阶段将自动衔接。</p>
+    <div class="actions">
+     <button data-task="smoke" disabled><svg class="ico"><use href="#i-test"/></svg>环境自检</button>
+     <button class="primary" id="learn" data-task="train" disabled><svg class="ico"><use href="#i-play"/></svg><span id="learnText">从零训练</span></button>
+     <button id="stop" class="stop" hidden>安全停止</button>
+    </div>
+   </section>
+   <section class="card">
+    <div class="heading"><h2><svg class="ico"><use href="#i-car"/></svg>驾驶演示</h2><span id="demoMode" class="small">2D 轨迹回放</span></div>
+    <div class="fields">
+     <label>驾驶策略<select id="policy"><option value="ppo" disabled>PPO 学员</option><option value="rule" selected>规则控制</option><option value="straight">直行</option><option value="random">随机动作</option></select></label>
+     <label>场景阶段<select id="stage"><option value="basics">基础驾驶</option><option value="traffic">单车避障</option><option value="challenge" selected>综合挑战</option></select></label>
+    </div>
+    <label class="inline">测试种子 <small>10000–10999</small><input id="seed" type="number" min="10000" max="10999" required value="10000"></label>
+    <p class="hint" id="demoHint">规则控制可直接试驾。训练并保存权重后，可选择 PPO 学员。</p>
+    <div class="actions">
+     <button data-task="demo" disabled><svg class="ico"><use href="#i-play"/></svg><span id="demoText">运行 2D 回放</span></button>
+     <a hidden id="replayLink" class="button" target="_blank" rel="noopener">查看轨迹<svg class="ico"><use href="#i-arrow"/></svg></a>
+    </div>
+   </section>
+   <section class="card">
+    <div class="heading"><h2><svg class="ico"><use href="#i-report"/></svg>策略评测</h2><span class="small">综合挑战</span></div>
+    <p class="hint">用同一组测试种子对比 PPO 学员、规则控制、直行与随机动作。完成后可生成独立报告。</p>
+    <label class="inline">每种策略的回合数 <small>1–1000</small><input type="number" id="count" min="1" max="1000" value="30" required></label>
+    <button data-task="evaluate" id="evaluate" class="full" disabled>开始四策略评测</button>
+    <button id="stopEval" class="full stop" hidden>停止评测</button>
+    <div class="actions" style="margin-top:10px">
+     <button data-task="report" disabled>生成报告</button>
+     <a id="reportLink" class="button" target="_blank" rel="noopener">查看报告<svg class="ico"><use href="#i-arrow"/></svg></a>
+    </div>
+   </section>
+  </aside>
+  <section class="card log">
+   <div class="heading"><h2><svg class="ico"><use href="#i-log"/></svg>任务日志</h2><span class="small" id="job">最近 80 行</span><button id="copy" class="light">复制日志</button></div>
+   <pre id="console" tabindex="0" aria-label="任务日志">等待本机服务…</pre>
+  </section>
+ </main>
+ <footer><span>RoadLab · 仅用于仿真研究，不能接入真实车辆</span><span>本机服务 · 自动刷新</span></footer>
+</div>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const options={
+  success:['成功率','#50e1c2'], collision:['碰撞率','#ffa887'],
+  completion:['完成度','#79b0ff'], reward:['回合奖励','#cdabff']
+};
+const tasks={smoke:'环境自检',train:'从零训练',resume:'断点续训',evaluate:'策略评测',demo:'驾驶演示',report:'生成报告'};
+let run='first', state=null, online=false, sending=false, stopping=false;
+let activeRequest, manualPolicy=false, points=[], metric='success', hintTimer, deviceInitialized=false;
+const mode3D=()=>$('backend').value==='airsim';
+const dirty=()=>$('name').value!==run;
+const number=value=>Number.isFinite(value)?value.toLocaleString('zh-CN'):'—';
+
+function notice(text,warning=false){
+  clearTimeout(hintTimer);
+  $('message').classList.toggle('warn',warning);
+  $('message').textContent=text;
+  $('message').hidden=!text;
+  if(!warning)hintTimer=setTimeout(()=>$('message').hidden=true,6500);
+}
+function setConnection(ok,detail){
+  online=ok;
+  $('connection').className='status '+(ok?'connected':'offline');
+  $('connectionText').textContent=ok?'本机服务已连接':detail;
+}
+function showLink(id,path,enabled){
+  if(enabled)$(id).href='/'+path+'?run='+encodeURIComponent(run);
+  else $(id).removeAttribute('href');
+}
+const deviceModes={
+  auto:['自动','优先使用可用的 GPU，否则使用 CPU。'],
+  rocm:['ROCm','仅使用 AMD ROCm。不可用时任务会停止，不会回退到 CPU。'],
+  cpu:['CPU','PPO 训练和推理只使用 CPU。']
+};
+function showCompute(s,locked){
+  if(!deviceInitialized&&state){
+    $('device').value=Object.hasOwn(deviceModes,s.default_device)?s.default_device:'auto';
+    deviceInitialized=true;
+  }
+  $('device').disabled=locked;
+  const [label,detail]=deviceModes[$('device').value];
+  $('deviceBadge').textContent=deviceInitialized?'PPO · '+label:'PPO';
+  $('deviceHint').textContent=deviceInitialized?detail:'正在读取启动配置…';
+  const info=s.compute||{};
+  $('lastCompute').hidden=!info.backend;
+  if(info.backend){
+    const backend=({rocm:'ROCm',cuda:'CUDA',cpu:'CPU'})[info.backend]||info.backend;
+    const specs=[backend];
+    if(info.name&&info.name!==backend)specs.push(info.name);
+    if(Number.isFinite(info.vram_gib)&&info.vram_gib>0)specs.push(info.vram_gib.toFixed(1)+' GiB 显存');
+    if(info.hip)specs.push('HIP '+info.hip);
+    $('lastCompute').textContent='上次训练 · '+specs.join(' · ');
+  }
+}
+function controls(){
+  const s=state||{}, saved=!!s.checkpoint, current=s.active===run;
+  const training=s.busy && current && ['train','resume'].includes(s.task);
+  const evaluating=s.busy && current && s.task==='evaluate';
+  const locked=s.busy||sending||!online||!state||dirty();
+  showCompute(s,locked);
+  const cameraSaved=saved&&['rgb','depth'].includes(s.sensor);
+  if(cameraSaved)$('backend').value='airsim';
+  if(saved)$('sensor').value=cameraSaved?s.sensor:'state';
+  if(!mode3D())$('sensor').value='state';
+  for(const opt of $('sensor').options)opt.disabled=opt.value!=='state'&&!mode3D();
+  $('sensor').disabled=saved||locked||!mode3D();
+  const sensor=$('sensor').value;
+  $('inputHint').textContent=sensor==='state'
+    ?'输入为车辆与障碍物的状态向量。'+(saved?'切换输入需载入新实验。':mode3D()?'可改用前视相机。':'切换到 AirSim 可使用前视相机。')
+    :(sensor==='rgb'?'前视彩色画面':'前视深度图')+'搭配本车速度和上一步动作。'+(saved?'该实验固定使用 AirSim。':'可先自检所选相机。');
+  const original=['fast','airsim'].includes(s.backend)?s.backend:null;
+  const different=saved && original && original!==$('backend').value;
+  $('learn').dataset.task=saved?'resume':'train';
+  $('learnText').textContent=saved?'断点续训':'从零训练';
+  $('learn').hidden=!!training;
+  $('stop').hidden=!training;
+  $('stop').disabled=sending||!online||stopping||dirty();
+  $('stop').textContent=stopping?'等待保存…':'安全停止';
+  $('evaluate').hidden=!!evaluating;
+  $('stopEval').hidden=!evaluating;
+  $('stopEval').disabled=$('stop').disabled;
+  $('stopEval').textContent=stopping?'等待当前场景评测结束…':'停止评测';
+  $('preset').disabled=saved||locked;
+  $('workers').disabled=saved||mode3D()||locked;
+  if(mode3D())$('workers').value='1';
+  else if(saved && s.workers)$('workers').value=String(s.workers);
+  $('backend').disabled=!!(s.busy||sending||cameraSaved);
+  $('name').disabled=$('runs').disabled=sending;
+  for(const btn of document.querySelectorAll('[data-task]')){
+    const task=btn.dataset.task;
+    const needsModel=['evaluate','report','resume'].includes(task);
+    btn.disabled=locked || (needsModel&&!saved) || (task==='resume'&&!!different)
+      || (task==='demo'&&$('policy').value==='ppo'&&!saved);
+  }
+  const enabled=online&&!dirty();
+  showLink('reportLink','report',enabled&&s.report);
+  showLink('replayLink','replay',enabled&&s.replay);
+  $('replayLink').hidden=!s.replay;
+  $('demoMode').textContent=mode3D()?'AirSim 联机':'2D 轨迹回放';
+  $('demoText').textContent=mode3D()?'运行 3D 演示':'运行 2D 回放';
+  let note;
+  if(dirty())note='名称已更改，请点「载入」。使用新名称即可从零训练。';
+  else if(s.busy&&!current)note='实验 '+s.active+' 正在运行，请切换到该实验查看进度。';
+  else if(training)note=stopping?'已请求停止，将在下一个保存点退出。':'训练中。安全停止将在下一个保存点保存权重并退出。';
+  else if(different)note='当前模式可用于演示和评测。断点续训请切回'+(original==='fast'?'轻量物理快训':'AirSim 联机')+'。';
+  else if(saved)note='续训保留原训练规模和并行数，可切换计算设备。从零训练请载入新名称。';
+  else note='从随机权重开始，自动完成三个阶段。'+($('preset').value==='quick'?'联调只检查流程，不代表已学会避障。':'建议先自检环境。');
+  $('trainHint').textContent=note;
+  $('demoHint').textContent=({rule:'规则控制直接使用状态向量，无需模型权重或相机输入。',ppo:'使用此实验已保存的 PPO 权重。',random:'随机生成转向和踏板输入，用作对照。',straight:'固定直行，不主动绕障。'})[$('policy').value];
+  $('simNote').hidden=!mode3D();
+}
+function display(s){
+  const incoming=!state, current=s.active===run;
+  if(incoming || (!state.checkpoint&&s.checkpoint)){
+    if(s.checkpoint&&['quick','standard','long'].includes(s.preset))$('preset').value=s.preset;
+    if(incoming&&s.checkpoint&&['fast','airsim'].includes(s.backend))$('backend').value=s.backend;
+    if(s.checkpoint&&[1,2,4].includes(+s.workers))$('workers').value=String(s.workers);
+    $('policy').options[0].disabled=!s.checkpoint;
+    if(!manualPolicy)$('policy').value=s.checkpoint?'ppo':'rule';
+  }
+  if(!s.checkpoint){
+    $('policy').options[0].disabled=true;
+    if($('policy').value==='ppo')$('policy').value='rule';
+  }
+  state=s;
+  if(!s.busy)stopping=false;
+  const failed=current&&!s.busy&&s.exit_code!=null&&s.exit_code!==0;
+  $('saved').hidden=!s.checkpoint;
+  $('status').textContent=s.busy&&current?(tasks[s.task]||'任务')+'中':
+    failed?'任务失败':s.checkpoint?'已保存':s.busy?'等待中':'待训练';
+  $('status').className='pill'+(failed?' bad':s.busy&&current?' on':'');
+  $('steps').textContent=number(s.step);
+  $('episodes').textContent=number(s.episodes);
+  const stage=['basics','traffic','challenge'].indexOf(s.stage);
+  document.querySelectorAll('.phase').forEach((node,i)=>{
+    node.className='phase'+(i===stage?' active':i<stage?' done':'');
+  });
+  $('job').textContent=s.task?(s.active||run)+' · '+(tasks[s.task]||s.task)+
+    (s.busy?' · 执行中':s.exit_code!=null?' · 退出码 '+s.exit_code:''):'最近 80 行';
+  const box=$('console'), lines=(s.logs||[]).join('\n')||'尚无日志。可从环境自检开始。';
+  if(box.textContent!==lines){
+    const atEnd=incoming||box.scrollTop+box.clientHeight>=box.scrollHeight-26;
+    box.textContent=lines;
+    if(atEnd)box.scrollTop=box.scrollHeight;
+  }
+  const list=JSON.stringify(s.runs||[]);
+  if($('runs').dataset.list!==list){
+    $('runs').dataset.list=list;
+    $('runs').replaceChildren(new Option('已有实验',''),...(s.runs||[]).map(v=>new Option(v,v)));
+  }
+  const data=s.curve||[];
+  if(incoming||JSON.stringify(data)!==JSON.stringify(points)){points=data;drawChart()}
+  controls();
+}
+async function refresh(force=false){
+  if(activeRequest&&!force)return;
+  if(activeRequest)activeRequest.abort();
+  const controller=new AbortController();
+  activeRequest=controller;
+  const timer=setTimeout(()=>controller.abort(),9000);
+  try{
+    const res=await fetch('/api/state?run='+encodeURIComponent(run),{cache:'no-store',signal:controller.signal});
+    const s=await res.json();
+    if(controller!==activeRequest)return;
+    if(!res.ok||s.error||s.run!==run)throw new Error(s.error||'读取实验状态失败');
+    setConnection(true);
+    display(s);
+  }catch(err){
+    if(controller!==activeRequest)return;
+    setConnection(false,'服务未连接 · 正在重试');
+    if(!(err instanceof TypeError)&&err.name!=='AbortError')notice(err.message,true);
+    controls();
+  }finally{
+    clearTimeout(timer);
+    if(controller===activeRequest)activeRequest=null;
+  }
+}
+function selectRun(value){
+  if(sending||!value)return;
+  $('name').value=value;
+  if(!$('name').reportValidity())return;
+  if(value!==run){
+    state=null;run=value;manualPolicy=false;stopping=false;
+    $('current').textContent=run;
+    $('status').textContent='加载中';
+    $('status').className='pill';
+    $('steps').textContent=$('episodes').textContent='—';
+    $('saved').hidden=true;
+    $('console').textContent='正在加载实验…';
+    $('job').textContent='';
+    document.querySelectorAll('.phase').forEach(node=>node.className='phase');
+    points=[];drawChart();
+  }
+  notice('');controls();refresh(true);
+}
+async function submit(task){
+  const stop=task==='stop';
+  if(sending||!online||!state||dirty())return;
+  if(!stop&&state.busy)return;
+  if(stop&&!(state.busy&&state.active===run&&['train','resume','evaluate'].includes(state.task)))return;
+  if(task==='demo'&&!$('seed').reportValidity())return;
+  if(task==='evaluate'&&!$('count').reportValidity())return;
+  const body=stop?{}:{task,run,device:$('device').value,backend:$('backend').value,preset:$('preset').value,
+    sensor:task==='demo'&&$('policy').value!=='ppo'?'state':$('sensor').value,
+    workers:mode3D()?1:Number($('workers').value),
+    stage:task==='demo'?$('stage').value:'challenge',policy:$('policy').value,
+    seed:$('seed').validity.valid?Number($('seed').value):10000,
+    episodes:$('count').validity.valid?Number($('count').value):30};
+  sending=true;controls();
+  try{
+    const res=await fetch(stop?'/api/stop':'/api/run',{method:'POST',
+      headers:{'Content-Type':'application/json','X-Drive':'1'},body:JSON.stringify(body)});
+    const result=await res.json();
+    if(!res.ok||!result.ok)throw new Error(result.error||'任务请求失败');
+    stopping=stop;
+    notice(stop?'已请求安全停止，请等待当前检查点或评测场景结束。':tasks[task]+'已提交。进度和输出见任务日志。');
+  }catch(e){notice(e.message||'本机服务没有响应，请查看任务日志。',true)}
+  finally{await refresh(true);sending=false;controls()}
+}
+
+function formatValue(x){
+  return !Number.isFinite(x)?'—':metric==='reward'?x.toFixed(1):(x*100).toFixed(1)+'%';
+}
+for(const [key,[label,color]] of Object.entries(options)){
+  const button=document.createElement('button');
+  button.type='button';button.className='metric';button.dataset.metric=key;
+  button.style.setProperty('--tint',color);
+  button.append(label,document.createElement('b'));
+  button.onclick=()=>{metric=key;drawChart()};
+  $('metrics').append(button);
+}
+function drawChart(){
+  document.querySelectorAll('.metric').forEach(button=>{
+    const key=button.dataset.metric, val=points.at(-1)?.[key];
+    button.setAttribute('aria-pressed',String(key===metric));
+    button.lastChild.textContent=!Number.isFinite(val)?'—':key==='reward'?val.toFixed(1):(val*100).toFixed(1)+'%';
+  });
+  const svg=$('plot'), tip=$('tip'), values=points.filter(p=>Number.isFinite(p.step)&&Number.isFinite(p[metric]));
+  const width=svg.clientWidth,height=svg.clientHeight;
+  if(!width||!height)return;
+  const left=50,right=width-15,top=11,bottom=height-23;
+  const [label,color]=options[metric], lastStep=Math.max(1,values.at(-1)?.step||1);
+  let low=0,high=1;
+  if(metric==='reward'&&values.length){
+    const list=values.map(p=>p.reward);
+    low=Math.floor(Math.min(...list));high=Math.max(low+1,Math.ceil(Math.max(...list)));
+  }
+  const x=p=>left+p.step/lastStep*(right-left);
+  const y=p=>top+(high-p[metric])/(high-low)*(bottom-top);
+  const short=n=>n>=10000?+(n/10000).toFixed(1)+'万':String(Math.round(n));
+  let content='<defs><linearGradient id="fade" x2="0" y2="1"><stop stop-color="'+color+'" stop-opacity=".24"/><stop offset="1" stop-color="'+color+'" stop-opacity="0"/></linearGradient></defs>';
+  content+='<g font-size="11" fill="#91a7be" font-family="Consolas, monospace">';
+  for(let i=0;i<=4;i++){
+    const py=bottom-(bottom-top)*i/4;
+    const val=metric==='reward'?+(low+(high-low)*i/4).toFixed(1):25*i+'%';
+    content+='<path stroke="#26394a" stroke-dasharray="4 4" d="M'+left+' '+py+' H'+right+'"/>';
+    if(values.length)content+='<text text-anchor="end" x="'+(left-8)+'" y="'+(py+4)+'">'+val+'</text>';
+  }
+  const ticks=width<430?2:4;
+  if(values.length)for(let i=0;i<=ticks;i++){
+    content+='<text x="'+(left+(right-left)*i/ticks)+'" text-anchor="'+(i===ticks?'end':i===0?'start':'middle')+'" y="'+(height-3)+'">'+short(lastStep*i/ticks)+'</text>';
+  }
+  content+='</g>';
+  if(values.length){
+    const last=values.at(-1);
+    const line='M'+values.map(p=>x(p).toFixed(1)+' '+y(p).toFixed(1)).join(' L');
+    content+='<path fill="url(#fade)" d="'+line+' V'+bottom+' H'+x(values[0])+'Z"/><path fill="none" stroke="'+color+'" stroke-width="2" stroke-linejoin="round" d="'+line+'"/>';
+    content+='<circle id="cursor" r="4.5" stroke="#0e1d2a" stroke-width="2" fill="'+color+'" cx="'+x(last)+'" cy="'+y(last)+'"/>';
+  }
+  svg.innerHTML=content;
+  $('empty').hidden=!!values.length;tip.hidden=true;
+  svg.setAttribute('aria-label',values.length?label+'趋势，当前值 '+formatValue(values.at(-1)[metric]):'尚无训练记录');
+  svg.onpointermove=e=>{
+    if(!values.length)return;
+    const px=e.clientX-svg.getBoundingClientRect().left;
+    const p=values.reduce((a,b)=>Math.abs(x(a)-px)<Math.abs(x(b)-px)?a:b);
+    $('cursor').setAttribute('cx',x(p));$('cursor').setAttribute('cy',y(p));
+    tip.textContent=number(p.step)+' 步 · '+formatValue(p[metric]);tip.hidden=false;
+    tip.style.left=Math.min(width-tip.offsetWidth,Math.max(0,x(p)-tip.offsetWidth/2))+'px';
+    tip.style.top=(y(p)<40?y(p)+12:y(p)-39)+'px';
+  };
+  svg.onpointerleave=()=>{
+    tip.hidden=true;
+    if(!values.length)return;
+    const p=values.at(-1);
+    $('cursor').setAttribute('cx',x(p));$('cursor').setAttribute('cy',y(p));
+  };
+}
+$('switchRun').onsubmit=e=>{e.preventDefault();selectRun($('name').value)};
+$('runs').onchange=e=>{selectRun(e.target.value);e.target.value=''};
+$('name').oninput=controls;
+$('policy').onchange=()=>{manualPolicy=true;controls()};
+$('preset').onchange=$('backend').onchange=$('sensor').onchange=$('device').onchange=controls;
+for(const btn of document.querySelectorAll('[data-task]'))btn.onclick=()=>submit(btn.dataset.task);
+$('stop').onclick=$('stopEval').onclick=()=>submit('stop');
+$('copy').onclick=async()=>{
+  try{
+    await navigator.clipboard.writeText($('console').textContent);
+    $('copy').textContent='已复制';setTimeout(()=>$('copy').textContent='复制日志',1800);
+  }catch{
+    const range=document.createRange();range.selectNodeContents($('console'));
+    getSelection().removeAllRanges();getSelection().addRange(range);$('copy').textContent='请手动复制';
+  }
+};
+new ResizeObserver(drawChart).observe($('plot'));
+controls();drawChart();refresh();
+setInterval(()=>{if(!document.hidden)refresh()},1800);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
+</script>
+</body>
+</html>
