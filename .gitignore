@@ -1,0 +1,14 @@
+.tools/
+.venv/
+.venv-rocm/
+.env
+*.deb
+*.whl
+runs/
+simulator/
+__pycache__/
+*.py[cod]
+*.lock
+*.zip
+.pytest_cache/
+dist/
